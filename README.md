@@ -4,11 +4,12 @@ A command-line tool to quickly manage and launch AI project workspaces. Quickly 
 
 ## Features
 
-- **Interactive project selector** with fuzzy search
+- **Interactive project selector** with arrow key navigation and visual selection bar
+- **Real-time filtering** - type to instantly filter projects as you type
 - **Quick project creation** - create and enter new projects in seconds
+- **Auto git init** - new projects are automatically initialized as git repositories
 - **Seamless AI CLI integration** - launches Claude CLI (or your preferred AI tool) directly in your project
 - **Project metadata** - track project names and descriptions
-- **Tab key magic** - switch between search and new project modes
 
 ## Installation
 
@@ -76,58 +77,46 @@ You'll see:
 ============================================================
 
 Controls:
-  • Type to search projects
-  • Tab: Switch to NEW PROJECT mode
-  • Enter: Select project or create new
+  • Type to filter projects
+  • ↑/↓ arrows: Navigate
+  • Enter: Select project
   • Ctrl+C: Exit
 
-------------------------------------------------------------
-
-Available projects:
-  1. test-api              - Testing new API endpoints
-  2. react-component       - Building a new React component
-  3. python-script         - Quick Python automation
-  4. data-analysis         - Analyzing user data
-  5. bug-fix               - Fixing the login issue
-
-Select or create project:
+? Select a project: (Use arrow keys)
+ » test-api                 - Testing new API endpoints
+   react-component          - Building a new React component
+   python-script            - Quick Python automation
+   data-analysis            - Analyzing user data
+   bug-fix                  - Fixing the login issue
+   ───────────────────────────────────────────────
+   → Create new project
 ```
 
-### Search Mode (Default)
+### Interactive Selection
 
-- **Type** to filter projects by name or description
-- The list updates in real-time as you type
-- Shows "N of M projects" filtered as you type
-- Press **Enter** to select the first match
+- **Type** to filter projects by name or description in real-time
+- **↑/↓ arrow keys** to navigate through the list
+- **Highlighted selection bar** shows your current selection
+- Press **Enter** to select the highlighted project
 
-Example:
+Example - typing "api" filters the list:
 ```
-Select or create project: api█
+? Select a project:
+ » test-api                 - Testing new API endpoints
+   ───────────────────────────────────────────────
+   → Create new project
 ```
-Filters to show only "test-api" project.
-
-### New Project Mode
-
-Press **Tab** to switch to new project mode:
-
-```
-[NEW PROJECT MODE - Type name and press Enter]
-Select or create project: my-new-idea█
-```
-
-In this mode:
-- Type any name for your new project
-- Press **Enter**
-- You'll be prompted for a short description
-- The project folder will be created
-- Claude CLI will launch in that folder
 
 ### Creating a New Project
 
-Two ways to create a new project:
+To create a new project:
 
-1. **Press Tab** from the project selector, then type the name
-2. **Type a name that doesn't exist** and press Enter
+1. Navigate to **"→ Create new project"** at the bottom of the list
+2. Press **Enter**
+3. Type your project name
+4. Enter a short description
+5. The project folder will be created (with git initialized)
+6. Claude CLI will launch in that folder
 
 Example:
 ```
@@ -177,9 +166,9 @@ The tool uses `os.execvp()` to replace its process with the AI CLI, making it fe
 
 ## Keyboard Shortcuts
 
-- **Type** - Search/filter projects or enter new project name
-- **Tab** - Toggle between search mode and new project mode
-- **Enter** - Select project or create new
+- **Type** - Filter projects in real-time
+- **↑/↓ Arrows** - Navigate through the project list
+- **Enter** - Select highlighted project
 - **Ctrl+C** - Exit
 
 ## Troubleshooting
