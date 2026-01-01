@@ -12,8 +12,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional
 
-import questionary
-from prompt_toolkit import prompt
+from prompt_toolkit import prompt, Application
+from prompt_toolkit.buffer import Buffer
+from prompt_toolkit.document import Document
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.layout import Layout, HSplit, Window, FormattedTextControl
+from prompt_toolkit.formatted_text import FormattedText, HTML
+from prompt_toolkit.application import get_app
 
 
 # Configuration file path
@@ -57,7 +62,7 @@ def ensure_config_exists() -> Config:
             with open(CONFIG_FILE, 'r') as f:
                 data = json.load(f)
             return Config(
-                root_folder=data.get("root_folder", "~/nai"),
+                root_folder=data.get("root_folder", "~/sai"),
                 default_ai_cli=data.get("default_ai_cli", "claude"),
                 projects=data.get("projects", [])
             )
@@ -83,7 +88,7 @@ def ensure_config_exists() -> Config:
 def prompt_for_root_folder() -> str:
     """Prompt user for root folder location."""
     print("Welcome to sai! Let's set up your root folder for AI projects.")
-    default = "~/nai"
+    default = "~/sai"
     root = prompt(f"Enter root folder path (default: {default}): ", default=default)
 
     # Expand and create the directory
@@ -156,7 +161,7 @@ def create_project(config: Config, name: str, description: str) -> Project:
 
 
 def show_project_selector(config: Config) -> Optional[Project]:
-    """Show interactive project selector with fuzzy search."""
+    """Show interactive project selector with fuzzy search and highlighting."""
     projects = list_projects(config)
 
     if not projects:
@@ -167,54 +172,189 @@ def show_project_selector(config: Config) -> Optional[Project]:
         description = prompt("Short description: ")
         return Project(name=name, description=description, path="", is_new=True)
 
-    # Display header
-    print("\n" + "="*60)
-    print(f"  AI Projects ({len(projects)} total)")
-    print("="*60)
-    print("\nControls:")
-    print("  • Type to filter projects")
-    print("  • ↑/↓ arrows: Navigate")
-    print("  • Enter: Select project")
-    print("  • Ctrl+C: Quit")
-    print()
+    # Add "Create new project" option
+    all_items = projects + [Project(name="→ Create new project", description="", path="", is_new=True)]
 
-    # Create a mapping of display text to project objects
-    project_map = {}
-    choices = []
+    # State
+    selected_index = len(all_items) - 1  # Start with last item selected
+    search_text = ""
+    selected_project = [None]  # Use list to allow modification in nested function
 
-    for proj in projects:
-        display_text = f"{proj.name:<25} - {proj.description}"
-        project_map[display_text] = proj
-        choices.append(display_text)
+    def matches_search(project: Project, search: str) -> bool:
+        """Check if project matches search text."""
+        if not search:
+            return True
+        search_lower = search.lower()
+        return search_lower in project.name.lower() or search_lower in project.description.lower()
 
-    # Add create new project option
-    create_option = "→ Create new project"
-    choices.append(create_option)
+    def highlight_match(text: str, search: str) -> FormattedText:
+        """Return formatted text with matching parts highlighted."""
+        if not search or not text:
+            return FormattedText([('', text)])
 
-    # Show interactive selector with arrow keys and type-to-filter
+        result = []
+        text_lower = text.lower()
+        search_lower = search.lower()
+        last_pos = 0
+
+        pos = text_lower.find(search_lower)
+        while pos != -1:
+            # Add text before match
+            if pos > last_pos:
+                result.append(('', text[last_pos:pos]))
+            # Add matched text with highlighting
+            result.append(('bg:#ffff00 #000000', text[pos:pos+len(search)]))
+            last_pos = pos + len(search)
+            pos = text_lower.find(search_lower, last_pos)
+
+        # Add remaining text
+        if last_pos < len(text):
+            result.append(('', text[last_pos:]))
+
+        return FormattedText(result)
+
+    def get_formatted_items():
+        """Get formatted text for all items."""
+        nonlocal selected_index
+        filtered = [(i, p) for i, p in enumerate(all_items) if matches_search(p, search_text)]
+
+        # Adjust selected_index if needed
+        if filtered and selected_index >= len(all_items):
+            selected_index = len(all_items) - 1
+
+        lines = []
+        lines.append(('', '\n'))
+        lines.append(('bold', f"  Projects ({len(projects)} total)"))
+        lines.append(('', '\n'))
+        lines.append(('', f"  Search: {search_text}"))
+        lines.append(('', '\n'))
+        lines.append(('', '  ↑/↓: Navigate  Enter: Select  Ctrl+C: Quit'))
+        lines.append(('', '\n\n'))
+
+        if not filtered:
+            lines.append(('', '  No matches found\n'))
+            return FormattedText(lines)
+
+        for idx, (orig_idx, proj) in enumerate(filtered):
+            is_selected = orig_idx == selected_index
+            prefix = '  > ' if is_selected else '    '
+
+            # Format project name and description with highlighting
+            name_formatted = highlight_match(proj.name, search_text)
+            desc_formatted = highlight_match(proj.description, search_text) if proj.description else FormattedText([('', '')])
+
+            # Apply background to entire line if selected
+            if is_selected:
+                line_parts = [('bg:#5f87af #ffffff', prefix)]
+                for style, text in name_formatted:
+                    if 'bg:#ffff00' in style:
+                        # Keep search highlight
+                        line_parts.append((style, text))
+                    else:
+                        line_parts.append(('bg:#5f87af #ffffff', text))
+
+                if proj.description:
+                    line_parts.append(('bg:#5f87af #ffffff', ' - '))
+                    for style, text in desc_formatted:
+                        if 'bg:#ffff00' in style:
+                            line_parts.append((style, text))
+                        else:
+                            line_parts.append(('bg:#5f87af #ffffff', text))
+
+                line_parts.append(('', '\n'))
+                lines.extend(line_parts)
+            else:
+                line_parts = [('', prefix)]
+                line_parts.extend(name_formatted)
+                if proj.description:
+                    line_parts.append(('', ' - '))
+                    line_parts.extend(desc_formatted)
+                line_parts.append(('', '\n'))
+                lines.extend(line_parts)
+
+        return FormattedText(lines)
+
+    # Create control and window
+    text_control = FormattedTextControl(text=get_formatted_items, focusable=True)
+    main_window = Window(content=text_control, wrap_lines=True)
+
+    # Key bindings
+    kb = KeyBindings()
+
+    @kb.add('up')
+    def move_up(event):
+        nonlocal selected_index
+        filtered = [i for i, p in enumerate(all_items) if matches_search(p, search_text)]
+        if filtered:
+            current_pos = filtered.index(selected_index) if selected_index in filtered else 0
+            if current_pos > 0:
+                selected_index = filtered[current_pos - 1]
+
+    @kb.add('down')
+    def move_down(event):
+        nonlocal selected_index
+        filtered = [i for i, p in enumerate(all_items) if matches_search(p, search_text)]
+        if filtered:
+            current_pos = filtered.index(selected_index) if selected_index in filtered else 0
+            if current_pos < len(filtered) - 1:
+                selected_index = filtered[current_pos + 1]
+
+    @kb.add('enter')
+    def select_item(event):
+        selected_project[0] = all_items[selected_index]
+        event.app.exit()
+
+    @kb.add('c-c')
+    @kb.add('escape')
+    def quit_app(event):
+        event.app.exit()
+
+    @kb.add('backspace')
+    def handle_backspace(event):
+        nonlocal search_text, selected_index
+        if search_text:
+            search_text = search_text[:-1]
+            # Reset to last item if search is cleared
+            if not search_text:
+                selected_index = len(all_items) - 1
+
+    # Handle regular character input
+    for char in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_':
+        @kb.add(char)
+        def handle_char(event, c=char):
+            nonlocal search_text, selected_index
+            search_text += c
+            # Move to first match
+            filtered = [i for i, p in enumerate(all_items) if matches_search(p, search_text)]
+            if filtered:
+                selected_index = filtered[0]
+
+    # Create application
+    app = Application(
+        layout=Layout(main_window),
+        key_bindings=kb,
+        full_screen=False,
+    )
+
+    # Run application
     try:
-        result = questionary.select(
-            "Select a project:",
-            choices=choices,
-            use_shortcuts=True,
-            instruction="(Use arrow keys or type to filter)",
-        ).ask()
+        app.run()
     except (KeyboardInterrupt, EOFError):
         return None
 
-    if result is None:
+    if selected_project[0] is None:
         return None
 
     # Check if user wants to create new project
-    if result == create_option:
-        name = prompt("\nProject name: ")
+    if selected_project[0].is_new and selected_project[0].name == "→ Create new project":
+        print("\n")
+        name = prompt("Project name: ")
         if not name:
             return None
         description = prompt("Short description: ")
         return Project(name=name, description=description, path="", is_new=True)
 
-    # Return selected project
-    return project_map[result]
+    return selected_project[0]
 
 
 def launch_ai_cli(project: Project, ai_cli: str):

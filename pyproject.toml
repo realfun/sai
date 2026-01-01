@@ -1,6 +1,6 @@
 [project]
 name = "sai-cli"
-version = "0.2.0"
+version = "0.3.0"
 description = "A CLI tool to quickly manage and launch AI project workspaces"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -9,7 +9,6 @@ authors = [
 ]
 dependencies = [
     "prompt_toolkit>=3.0.0",
-    "questionary>=2.0.0",
 ]
 
 [project.scripts]
